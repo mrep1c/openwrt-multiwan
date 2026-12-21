@@ -1,7 +1,7 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=multiwan-qos
-PKG_VERSION:=1.0.60
+PKG_VERSION:=1.0.61
 PKG_RELEASE:=1
 
 PKG_MAINTAINER:=Markus Hütter <mh@hudra.net>
@@ -86,8 +86,8 @@ define Package/multiwan-qos/postinst
 [ -n "$${IPKG_INSTROOT}" ] && exit 0
 
 if [ -x /etc/uci-defaults/10-multiwan-qos-migrate-config ]; then
-	/bin/sh /etc/uci-defaults/10-multiwan-qos-migrate-config || true
-	rm -f /etc/uci-defaults/10-multiwan-qos-migrate-config
+	/bin/sh /etc/uci-defaults/10-multiwan-qos-migrate-config || exit 1
+	rm -f /etc/uci-defaults/10-multiwan-qos-migrate-config || exit 1
 fi
 
 /etc/init.d/multiwan-qos check_deps >/dev/null 2>&1 || {

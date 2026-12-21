@@ -12,7 +12,7 @@ permissions:
   contents: write
 
 env:
-  OPENWRT_RELEASE: "25.12.6"
+  OPENWRT_RELEASE: "25.12.7"
 
 jobs:
   preflight:

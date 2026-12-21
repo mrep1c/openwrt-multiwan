@@ -6,25 +6,38 @@ old_dir="/etc/qosmate.d"
 new_dir="/etc/multiwan-qos.d"
 backup_suffix=".pre-multiwan-rename"
 
+backup_path() {
+	local path="$1" backup="${1}${backup_suffix}" staged="${1}${backup_suffix}.tmp.$$"
+	[ ! -e "$backup" ] || return 0
+	if cp -Rp "$path" "$staged" && mv "$staged" "$backup"; then
+		return 0
+	fi
+	rm -rf "$staged"
+	return 1
+}
+
 migrate_file() {
 	local old_path="$1"
 	local new_path="$2"
 
 	[ -f "$old_path" ] || return 0
 
-	cp -p "$old_path" "${old_path}${backup_suffix}" 2>/dev/null
-	[ -f "$new_path" ] && cp -p "$new_path" "${new_path}${backup_suffix}" 2>/dev/null
+	backup_path "$old_path" || return 1
+	[ ! -f "$new_path" ] || backup_path "$new_path" || return 1
 	mv "$old_path" "$new_path"
 }
 
-migrate_file "$old_cfg" "$new_cfg"
+migrate_dir() {
+	local old_path="$1" new_path="$2"
+	[ -d "$old_path" ] || return 0
+	backup_path "$old_path" || return 1
+	[ ! -d "$new_path" ] || backup_path "$new_path" || return 1
+	mkdir -p "$new_path" && cp -Rp "$old_path"/. "$new_path"/ && rm -rf "$old_path"
+}
 
-if [ -d "$old_dir" ]; then
-	cp -R "$old_dir" "${old_dir}${backup_suffix}" 2>/dev/null
-	[ -d "$new_dir" ] && cp -R "$new_dir" "${new_dir}${backup_suffix}" 2>/dev/null
-	mkdir -p "$new_dir"
-	cp -R "$old_dir"/. "$new_dir"/ 2>/dev/null
-	rm -rf "$old_dir"
+if ! migrate_dir "$old_dir" "$new_dir" || ! migrate_file "$old_cfg" "$new_cfg"; then
+	echo 'MultiWAN QoS: configuration migration failed. Correct the error and retry package installation.' >&2
+	exit 1
 fi
 
 # Remove the obsolete, unsupervised Lua watchdog from older package versions.

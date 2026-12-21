@@ -21,12 +21,12 @@ archive = b"verified SDK fixture"
 def execute(output, wrong_arch=False, wrong_hash=False):
     digest = "0" * 64 if wrong_hash else hashlib.sha256(archive).hexdigest()
     responses = [json.dumps({"arch_packages": "wrong" if wrong_arch else "aarch64_generic"}).encode(),
-                 f"{digest}  openwrt-sdk-25.12.6-rockchip-armv8_gcc-14.3.0_musl.Linux-x86_64.tar.zst\n".encode(), archive]
+                 f"{digest}  openwrt-sdk-25.12.7-rockchip-armv8_gcc-14.3.0_musl.Linux-x86_64.tar.zst\n".encode(), archive]
     def fetch(url, timeout):
-        assert url.startswith("https://downloads.openwrt.org/releases/25.12.6/targets/rockchip/armv8/")
+        assert url.startswith("https://downloads.openwrt.org/releases/25.12.7/targets/rockchip/armv8/")
         assert timeout in (60, 120)
         return io.BytesIO(responses.pop(0))
-    arguments = [str(script), "25.12.6", "rockchip", "armv8", "aarch64_generic", str(output)]
+    arguments = [str(script), "25.12.7", "rockchip", "armv8", "aarch64_generic", str(output)]
     with patch.object(sys, "argv", arguments), patch("urllib.request.urlopen", fetch), redirect_stdout(io.StringIO()):
         runpy.run_path(str(script), run_name="__main__")
 
@@ -124,4 +124,23 @@ with tempfile.TemporaryDirectory() as temporary:
                     "TOPDIR=" + str(sdk), "PKG_BUILD_DIR=" + str(sdk / "build"), "check"],
                    check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     assert helper.stat().st_mode & 0o777 == 0o755, "LuCI diagnostics helper must be executable after a normal Git checkout"
-print("NFT packaging checks passed: SDK identity/hash rejection, scoped selection, target/signing preservation, native dependencies and helper modes.")
+
+for component in ("nft", "qos"):
+    name = f"luci-app-multiwan-{component}"
+    makefile = (repo / name / "Makefile").read_text()
+    assert "+luci-base" in next(line for line in makefile.splitlines() if line.startswith("LUCI_DEPENDS:="))
+    hook = makefile.split(f"define Package/{name}/postrm\n", 1)[1].split("\nendef", 1)[0]
+    with tempfile.TemporaryDirectory() as temporary:
+        root = Path(temporary)
+        index = root / "luci-indexcache.test"
+        modules = root / "luci-modulecache"
+        reloads = root / "reloads"
+        index.touch()
+        modules.mkdir()
+        hook = hook.replace("$$", "$").replace("/tmp/", f'"{root}"/')
+        hook = hook.replace("/etc/init.d/rpcd reload >/dev/null 2>&1", f'printf reload > "{reloads}"')
+        subprocess.run(["sh", "-c", f"IPKG_INSTROOT=/image\n{hook}"], check=True)
+        assert index.exists() and modules.exists() and not reloads.exists(), "Offline removal touched live LuCI state"
+        subprocess.run(["sh", "-c", f"IPKG_INSTROOT=\n{hook}"], check=True)
+        assert not index.exists() and not modules.exists() and reloads.read_text() == "reload", "Removal left stale LuCI state"
+print("Packaging checks passed: SDK identity, dependency selection, native helper modes, and both LuCI removal hooks.")

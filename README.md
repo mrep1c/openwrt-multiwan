@@ -162,7 +162,7 @@ If you customize `multiwan-nft.globals.mmx_mask`, keep the lower byte
 
 ## Requirements
 
-- OpenWrt 25.12.x; current builds use 25.12.6.
+- OpenWrt 25.12.x. Both MultiWAN packages build with the 25.12.7 SDK (Linux 6.12.122).
 - A supported APK architecture: `aarch64_generic`, `arm_cortex-a7_neon-vfpv4`, or `mipsel_24kc`.
 - Firewall 4 and `nftables-json` (installed as a dependency).
 - Working official OpenWrt package feeds for dependencies.

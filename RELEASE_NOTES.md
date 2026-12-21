@@ -1,5 +1,14 @@
 # Release Notes
 
+## NFT 1.1.18 and QoS 1.0.61
+
+- Build both components and their LuCI apps with the OpenWrt 25.12.7 SDK. The
+  Rockchip ARMv8, IPQ40xx and MT7621 firmware uses Linux 6.12.122.
+- Preserve legacy QoS configuration on failed migration and keep the migration
+  available for retry.
+- Pull in LuCI when installing the QoS web app directly. Removing either web
+  app clears the LuCI caches and reloads rpcd.
+
 ## 1.1.17 — November 4, 2026
 
 The signed OpenWrt 25.12 feeds now publish NFT 1.1.17-r1 for

@@ -1,14 +1,13 @@
 # Install Guide
 
-Current MultiWAN NFT builds target OpenWrt 25.12.x (25.12.6 SDK). OPKG 23.05
+MultiWAN NFT and MultiWAN QoS builds use the OpenWrt 25.12.7 SDK (Linux 6.12.122). OPKG 23.05
 and 24.10 releases are frozen; their existing release assets are not overwritten.
 
 ## Supported native feeds
 
-NFT 1.1.17-r1 is published in all three signed architecture feeds. Hosted
-compatibility/build checks and a stock 25.12.6 production-key VM upgrade pass.
-QoS remains 1.0.60; its runtime/LuCI contents, permissions, package hooks and
-dependencies match the previous published packages. Physical R5S/provider/DSA,
+NFT 1.1.18 and QoS 1.0.61 include LuCI removal cleanup and protect legacy QoS
+configuration during migration. The preceding NFT 1.1.17 release passed a
+production-key upgrade on a stock 25.12.6 VM. Physical R5S/provider/DSA,
 interactive LuCI and sustained combined load still need user validation.
 
 | CPU family | Exact OpenWrt package architecture | SDK target |
@@ -71,6 +70,9 @@ apk add --upgrade multiwan-nft luci-app-multiwan-nft
 /etc/init.d/multiwan-nft restart
 multiwan-nft status
 ```
+
+For an existing QoS installation, run `apk add --upgrade multiwan-qos luci-app-multiwan-qos`
+after refreshing the package lists. Omit either LuCI package on backend-only installations.
 
 Follow the [router acceptance procedure](docs/NFT_ROUTER_ACCEPTANCE.md) for
 read-only reports, WAN recovery, sticky, AdGuard Home and QoS checks.
