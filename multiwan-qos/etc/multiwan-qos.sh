@@ -1029,7 +1029,66 @@ build_device_conditions_for_direction() {
 
 # Generate rate limit rules from UCI config
 generate_ratelimit_rules() {
-    local rules=""
+    local rules="" shared_devices=""
+
+    # One inet limit per direction shares tokens across IPs, families and WANs.
+    # Keep the device name literal so a VLAN or PPP link can appear after boot.
+    # shellcheck disable=SC2329
+    process_shared_limit() {
+        local section="$1" enabled device download_limit upload_limit
+        local direction rate match bytes burst
+        config_get_bool enabled "$section" enabled 1
+        [ "$enabled" -eq 1 ] || return 0
+        config_get device "$section" device
+        config_get download_limit "$section" download_limit 0
+        config_get upload_limit "$section" upload_limit 0
+
+        case "$device" in
+            ''|.|..|lo|*[!a-zA-Z0-9_.-]*) device="" ;;
+        esac
+        if [ -z "$device" ] || [ "${#device}" -gt 15 ]; then
+            log_msg -warn "Shared limit '$section' needs a valid LAN device - skipping"
+            return 0
+        fi
+        case "$WAN_INTERFACES" in
+            *"\"$device\""*|*"\"${device#ifb-}\""*)
+                log_msg -warn "Shared limit '$section' targets WAN or IFB device $device - skipping"
+                return 0 ;;
+        esac
+        for rate in "$download_limit" "$upload_limit"; do
+            case "$rate" in
+                ''|*[!0-9]*|0?*) ;;
+                *) [ "${#rate}" -le 7 ] && [ "$rate" -le 2500000 ] && continue ;;
+            esac
+            log_msg -warn "Invalid shared rate in '$section' (expected 0-2500000 kbit/s) - skipping"
+            return 0
+        done
+        [ "$download_limit" != 0 ] || [ "$upload_limit" != 0 ] || return 0
+        case " $shared_devices " in
+            *" $device "*)
+                log_msg -warn "Duplicate shared limit on $device in '$section' - skipping"
+                return 0 ;;
+        esac
+        shared_devices="$shared_devices $device"
+
+        for direction in download upload; do
+            if [ "$direction" = download ]; then
+                rate="$download_limit"
+                match="iifname \$wan oifname \"$device\""
+            else
+                rate="$upload_limit"
+                match="iifname \"$device\" oifname \$wan"
+            fi
+            [ "$rate" -gt 0 ] || continue
+            # Decimal kbit/s. nft's byte bucket holds one second plus burst.
+            # Leave room for one large packet even at very low configured rates.
+            bytes=$((rate * 125))
+            burst=""
+            [ "$bytes" -ge 65536 ] || burst=" burst $((65536 - bytes)) bytes"
+            rules="${rules}
+        $match limit rate over $bytes bytes/second${burst} counter drop comment \"shared $device $direction\""
+        done
+    }
     
     # Process each ratelimit section
     # shellcheck disable=SC2329
@@ -1245,6 +1304,7 @@ generate_ratelimit_rules() {
     
     # Process all ratelimit sections from UCI
     config_foreach process_ratelimit_section ratelimit
+    config_foreach process_shared_limit shared_limit
     
     # Output rate limit chain if rules exist
     if [ -n "$rules" ]; then

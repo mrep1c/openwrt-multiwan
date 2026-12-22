@@ -5,6 +5,7 @@
 'require uci';
 'require fs';
 'require rpc';
+'require tools.widgets as widgets';
 
 var callInitAction = rpc.declare({
     object: 'luci',
@@ -55,6 +56,52 @@ function validateTargetField(section_id, value) {
     return true;
 }
 
+function addSharedLimits(m) {
+    var wans = uci.sections('multiwan-qos', 'interface')
+        .filter(function(wan) { return wan.enabled !== '0'; })
+        .map(function(wan) { return wan.device; });
+    var s = m.section(form.TableSection, 'shared_limit', _('Shared VLAN limits'),
+        _('All clients on a LAN or VLAN device share each rate across enabled QoS WANs. Only forwarded WAN traffic counts. Excess packets are dropped. Set a direction to 0 for unlimited.'));
+    s.addremove = true;
+    s.anonymous = true;
+
+    var o = s.option(form.Flag, 'enabled', _('Enabled'));
+    o.default = '1';
+    o.rmempty = false;
+
+    o = s.option(widgets.DeviceSelect, 'device', _('LAN or VLAN device'));
+    o.noaliases = true;
+    o.rmempty = false;
+    o.filter = function(section_id, value) {
+        return /^[a-zA-Z0-9_.-]{1,15}$/.test(value) && !['lo', '.', '..'].includes(value) &&
+            !wans.some(function(wan) { return value === wan || value === 'ifb-' + wan; });
+    };
+    o.validate = function(section_id, value) {
+        if (!value || !this.filter(section_id, value))
+            return _('Select a LAN or VLAN device, such as eth0.30.');
+        if (s.formvalue(section_id, 'enabled') !== '0' && s.cfgsections().some(function(id) {
+            return id !== section_id && s.formvalue(id, 'enabled') !== '0' &&
+                s.formvalue(id, 'device') === value;
+        }))
+            return _('Only one shared limit can be enabled per device.');
+        return true;
+    };
+
+    function addRate(option, label) {
+        var rate = s.option(form.Value, option, label);
+        rate.rmempty = false;
+        rate.default = '0';
+        rate.datatype = 'uinteger';
+        rate.validate = function(section_id, value) {
+            if (!/^(0|[1-9][0-9]{0,6})$/.test(value) || Number(value) > 2500000)
+                return _('Enter a whole number from 0 to 2500000 Kbit/s.');
+            return true;
+        };
+    }
+    addRate('download_limit', _('Download Limit (Kbit/s)'));
+    addRate('upload_limit', _('Upload Limit (Kbit/s)'));
+}
+
 return view.extend({
     handleSaveApply: function(ev) {
         return this.handleSave(ev)
@@ -84,10 +131,11 @@ return view.extend({
         ]).then(() => {
             var m, s, o;
 
-            m = new form.Map('multiwan-qos', _('MultiWAN QoS Rate Limits'),
-                _('Configure per-device bandwidth limits using nftables meters. Limits are applied based on the source IP of devices, making it easy to control traffic for specific devices or subnets.'));
+            m = new form.Map('multiwan-qos', _('MultiWAN QoS Rate Limits'));
+            addSharedLimits(m);
 
-            s = m.section(form.GridSection, 'ratelimit', _('Rate Limits'));
+            s = m.section(form.GridSection, 'ratelimit', _('Per-IP limits'),
+                _('Each matching IP address gets its own allowance, even within a subnet. A shared VLAN limit also applies if configured.'));
             s.addremove = true;
             s.anonymous = true;
             s.sortable = true;

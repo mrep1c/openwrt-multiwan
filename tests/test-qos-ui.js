@@ -130,8 +130,58 @@ hfsc.render().then(() => {
     assert.equal(visible({ realtime_rate_mode: 'manual', adaptive_queue_budget: '1', gameqdisc: 'bfifo' }), false);
     const config = fs.readFileSync(path.join(__dirname, '../multiwan-qos/etc/config/multiwan-qos'), 'utf8');
     assert.match(config, /option adaptive_freshness '0'/);
+    return checkRateLimits();
+}).then(() => {
     console.log('QoS UI regression tests passed.');
 }).catch(error => {
     console.error(error);
     process.exitCode = 1;
 });
+
+async function checkRateLimits() {
+    const rows = {
+        guest: { enabled: '1', device: 'eth0.30' },
+        iot: { enabled: '1', device: 'eth0.20' }
+    };
+    const shared = {};
+    const sharedSection = {
+        option(type, name) { return shared[name] = { type }; },
+        cfgsections: () => Object.keys(rows),
+        formvalue: (id, name) => rows[id][name]
+    };
+    const perIP = {
+        tab() {}, taboption() { return { value() {}, depends() {} }; }
+    };
+    context.widgets.DeviceSelect = 'DeviceSelect';
+    context.uci.sections = (config, type) => {
+        assert.equal(config, 'multiwan-qos');
+        assert.equal(type, 'interface');
+        return [{ device: 'pppoe-wan' }, { device: 'pppoe-wanb', enabled: '1' }];
+    };
+    context.form.Map = function () {
+        this.section = (type, name) => {
+            if (name === 'shared_limit') return sharedSection;
+            assert.equal(name, 'ratelimit');
+            return perIP;
+        };
+        this.render = () => {};
+    };
+    const limits = vm.runInContext('(function () {\n' + fs.readFileSync(path.join(uiDir, 'ratelimits.js'), 'utf8') + '\n})()', context);
+    await limits.render();
+    assert.equal(perIP.addremove, true);
+    assert.equal(shared.device.type, 'DeviceSelect');
+    assert.equal(shared.device.noaliases, true);
+    assert.equal(shared.enabled.rmempty, false);
+    for (const device of ['eth0.30', 'br-guest.30', 'br-iot'])
+        assert.equal(shared.device.validate('guest', device), true);
+    for (const device of ['eth0.20', 'pppoe-wan', 'ifb-pppoe-wanb', '@guest', 'eth0.*', 'lo', '1234567890123456'])
+        assert.notEqual(shared.device.validate('guest', device), true);
+    rows.iot.enabled = '0';
+    assert.equal(shared.device.validate('guest', 'eth0.20'), true);
+    for (const rate of [shared.download_limit, shared.upload_limit]) {
+        for (const value of ['0', '2000', '7000', '20000', '2500000'])
+            assert.equal(rate.validate('guest', value), true);
+        for (const value of ['', '-1', '08', '2.1', '1e5', '2500001'])
+            assert.notEqual(rate.validate('guest', value), true);
+    }
+}

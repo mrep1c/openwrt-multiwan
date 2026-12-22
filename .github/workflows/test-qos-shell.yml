@@ -87,6 +87,7 @@ jobs:
           busybox ash tests/test-qos-lifecycle.sh
           busybox ash tests/test-qos-fixes.sh
           busybox ash tests/test-qos-upstream-fixes.sh
+          busybox ash tests/test-qos-shared-limits.sh
           busybox ash tests/test-nft-routes.sh
           busybox ash tests/test-nft-default-route.sh
           busybox ash tests/test-nft-route-snapshot.sh
@@ -121,6 +122,7 @@ jobs:
           dash tests/test-qos-lifecycle.sh
           dash tests/test-qos-fixes.sh
           dash tests/test-qos-upstream-fixes.sh
+          dash tests/test-qos-shared-limits.sh
           dash tests/test-nft-routes.sh
           dash tests/test-nft-default-route.sh
           dash tests/test-nft-route-snapshot.sh
@@ -146,7 +148,9 @@ jobs:
         run: node tests/test-nft-ui.js
 
       - name: Run isolated NFT packet regression tests
-        run: sudo python3 tests/test-nft-packets.py "$PWD"
+        run: |
+          dash tests/test-qos-shared-limits.sh --ruleset | sudo unshare -n nft -c -f -
+          sudo python3 tests/test-nft-packets.py "$PWD"
 
       - name: Run NFT architecture and SDK checks
         run: python3 tests/test-nft-packaging.py

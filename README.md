@@ -301,7 +301,41 @@ so conntrack can carry its DSCP classification into reply traffic. A download-on
 nftables rule cannot change that packet's earlier IFB classification. The tc flower
 fallback skips private LAN addresses and negated matches; CAKE uses DSCP instead.
 
-Windows agent:
+### Shared VLAN limits
+
+Open **Network > MultiWAN QoS > Rate Limits > Shared VLAN limits**. Add one
+row per LAN or VLAN device. Select the router's device name, such as
+`eth0.30` or `br-lan.30`. Enter download and upload in decimal Kbit/s.
+Use `0` for an unlimited direction. Save & Apply restarts MultiWAN QoS.
+
+Add sections like these to `/etc/config/multiwan-qos`.
+
+```uci
+config shared_limit 'guest'
+    option enabled '1'
+    option device 'eth0.30'
+    option download_limit '7000'
+    option upload_limit '2000'
+
+config shared_limit 'iot'
+    option enabled '1'
+    option device 'eth0.20'
+    option download_limit '20000'
+    option upload_limit '5000'
+```
+
+Each direction has one allowance shared by all clients, both IP families and
+all enabled QoS WANs. The device names can come up after the rules load.
+Traffic to the router and between LANs is excluded. Existing per-IP limits
+still apply separately. No shared limits are installed by default.
+
+The [nftables limit statement](https://netfilter.org/projects/nftables/manpage.html)
+allows short bursts and drops excess packets. It does not allocate equal shares
+to clients. Keep flow offloading disabled for these flows. Check drops with
+`nft list chain inet dscptag ratelimit` while testing simultaneous downloads
+and uploads from two clients. Disable the row and apply to remove its caps.
+
+### Windows agent
 
 1. Install `multiwan-qos` and `luci-app-multiwan-qos`.
 2. Open LuCI > Network > MultiWAN QoS > Agent.
